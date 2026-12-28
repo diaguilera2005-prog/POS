@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <title>{{ venta.numero_boleta }}</title>
+  <style>
+    body { font-family: monospace; background: #f4f6f9; display: flex; justify-content: center; padding: 24px; }
+    .ticket { width: 320px; background: #fff; padding: 20px; border-radius: 8px; box-shadow: 0 6px 20px rgba(0,0,0,.08); }
+    .center { text-align: center; }
+    .row { display: flex; justify-content: space-between; margin: 4px 0; }
+    hr { border: 1px dashed #999; }
+    @media print { .no-print { display: none; } body { background: #fff; padding: 0; } .ticket { box-shadow: none; } }
+  </style>
+</head>
+<body>
+  <div class="ticket">
+    <div class="center">
+      <strong>BOLETA ELECTRÓNICA / INTERNA</strong><br>
+      <div>{{ venta.numero_boleta }}</div>
+      <small>{{ venta.caja.codigo }} - {{ venta.caja.nombre }}</small><br>
+      <small>{{ venta.creada_en|date:"d/m/Y H:i" }}</small>
+    </div>
+    <hr>
+    {% for d in venta.detalles.all %}
+      <div class="row">
+        <span>{{ d.producto.nombre }} x{{ d.cantidad }}</span>
+        <span>${{ d.subtotal }}</span>
+      </div>
+    {% endfor %}
+    <hr>
+    <div class="row"><strong>TOTAL</strong><strong>${{ venta.total }}</strong></div>
+    <div class="row"><small>Pago</small><small>{{ venta.get_medio_pago_display }}</small></div>
+    <div class="center no-print" style="margin-top: 16px;">
+      <button onclick="window.print()">Imprimir boleta</button>
+      <a href="{% url 'pos_terminal' venta.caja.id %}">Volver a caja</a>
+    </div>
+  </div>
+</body>
+</html>

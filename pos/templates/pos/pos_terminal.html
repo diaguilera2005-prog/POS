@@ -1,0 +1,172 @@
+{% extends "pos/base.html" %}
+{% block title %}{{ caja.codigo }} · Terminal POS{% endblock %}
+{% block content %}
+<style>
+  .product-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(175px, 1fr));
+    gap: 14px;
+  }
+  .prod-card {
+    background: #fff;
+    border: 1.5px solid #e2e8f0;
+    border-radius: 14px;
+    padding: 14px;
+    text-align: center;
+    cursor: pointer;
+    transition: transform .12s ease, border-color .12s ease, box-shadow .12s ease;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    min-height: 158px;
+  }
+  .prod-card:hover {
+    transform: translateY(-2px);
+    border-color: var(--accent);
+    box-shadow: 0 10px 22px rgba(2, 132, 199, 0.12);
+  }
+  .prod-price {
+    font-size: 1.15rem;
+    font-weight: 800;
+    color: #0f172a;
+  }
+  .ticket-box {
+    position: sticky;
+    top: 76px;
+  }
+</style>
+
+<div class="text-center mb-4">
+  <span class="badge text-bg-dark px-3 py-2 rounded-pill mb-2">{{ caja.codigo }} · {{ caja.nombre }}</span>
+  <h1 class="h3 fw-bold mb-1">Terminal de Venta</h1>
+  <p class="text-muted small mb-0">Turno abierto por <strong>{{ sesion.cajero.username }}</strong> · Haz clic en un recuadro para agregar</p>
+</div>
+
+<div class="row g-4 justify-content-center align-items-start">
+  <div class="col-lg-8">
+    <div class="panel p-4">
+      <div class="mb-4">
+        <input id="buscador" type="text" class="form-control form-control-lg text-center rounded-3" placeholder="Buscar producto por SKU o nombre...">
+      </div>
+
+      <div class="product-grid" id="grid-productos">
+        {% for p in productos %}
+          <div class="prod-card"
+               data-texto="{{ p.sku|lower }} {{ p.nombre|lower }}"
+               onclick="agregarItem({{ p.id }}, '{{ p.nombre|escapejs }}', {{ p.precio_venta }}, {{ p.stock }})">
+            <div>
+              <div class="d-flex justify-content-between align-items-center mb-2">
+                <span class="badge text-bg-light border text-dark">{{ p.sku }}</span>
+                <span class="badge {% if p.stock <= p.stock_minimo %}text-bg-warning{% else %}text-bg-success{% endif %}">
+                  Stock: {{ p.stock }}
+                </span>
+              </div>
+              <div class="fw-semibold lh-sm mb-2">{{ p.nombre }}</div>
+            </div>
+            <div class="prod-price">${{ p.precio_venta }}</div>
+          </div>
+        {% empty %}
+          <div class="text-center text-muted py-5" style="grid-column: 1 / -1;">
+            No hay productos con stock disponible.
+          </div>
+        {% endfor %}
+      </div>
+    </div>
+  </div>
+
+  <div class="col-lg-4">
+    <div class="panel p-4 ticket-box">
+      <div class="text-center border-bottom pb-3 mb-3">
+        <div class="small text-uppercase text-muted fw-semibold">Boleta en curso</div>
+        <div class="h5 fw-bold mb-0">{{ caja.codigo }}</div>
+      </div>
+
+      <div id="carrito" class="mb-3" style="max-height: 320px; overflow-y: auto;"></div>
+
+      <div class="bg-light rounded-3 p-3 d-flex justify-content-between align-items-center mb-3">
+        <span class="fw-semibold text-muted">Total a cobrar</span>
+        <span class="fs-4 fw-bold text-dark" id="total-txt">$0.00</span>
+      </div>
+
+      <form method="post" id="form-boleta">
+        {% csrf_token %}
+        <input type="hidden" name="items_json" id="items-json">
+        <label class="form-label small fw-semibold text-center d-block">Medio de pago</label>
+        <select name="medio_pago" class="form-select text-center mb-3">
+          {% for val, label in medios_pago %}
+            <option value="{{ val }}">{{ label }}</option>
+          {% endfor %}
+        </select>
+        <button type="submit" class="btn btn-primary btn-lg w-100 fw-semibold rounded-3">
+          Emitir boleta
+        </button>
+      </form>
+    </div>
+  </div>
+</div>
+
+<script>
+  const carrito = new Map();
+
+  function agregarItem(id, nombre, precio, stockMax) {
+    const actual = carrito.get(id) || { producto_id: id, nombre, precio: Number(precio), stockMax, cantidad: 0 };
+    if (actual.cantidad >= stockMax) return;
+    actual.cantidad += 1;
+    carrito.set(id, actual);
+    renderCarrito();
+  }
+
+  function cambiarCantidad(id, delta) {
+    const actual = carrito.get(id);
+    if (!actual) return;
+    const nueva = actual.cantidad + delta;
+    if (nueva <= 0) {
+      carrito.delete(id);
+    } else if (nueva <= actual.stockMax) {
+      actual.cantidad = nueva;
+    }
+    renderCarrito();
+  }
+
+  function renderCarrito() {
+    const cont = document.getElementById("carrito");
+    let total = 0;
+    const payload = [];
+
+    if (carrito.size === 0) {
+      cont.innerHTML = '<div class="text-center text-muted py-4 small border rounded-3">Aún no agregas productos</div>';
+    } else {
+      cont.innerHTML = Array.from(carrito.values()).map(it => {
+        const sub = it.precio * it.cantidad;
+        total += sub;
+        payload.push({ producto_id: it.producto_id, cantidad: it.cantidad });
+        return `
+          <div class="border rounded-3 p-2 mb-2 d-flex justify-content-between align-items-center">
+            <div class="me-2">
+              <div class="fw-semibold small">${it.nombre}</div>
+              <div class="text-muted small">$${sub.toFixed(2)}</div>
+            </div>
+            <div class="btn-group btn-group-sm">
+              <button type="button" class="btn btn-outline-secondary" onclick="cambiarCantidad(${it.producto_id}, -1)">-</button>
+              <span class="btn btn-light disabled fw-bold">${it.cantidad}</span>
+              <button type="button" class="btn btn-outline-secondary" onclick="cambiarCantidad(${it.producto_id}, 1)">+</button>
+            </div>
+          </div>
+        `;
+      }).join("");
+    }
+
+    document.getElementById("total-txt").textContent = `$${total.toFixed(2)}`;
+    document.getElementById("items-json").value = JSON.stringify(payload);
+  }
+
+  document.getElementById("buscador").addEventListener("input", e => {
+    const q = e.target.value.toLowerCase().trim();
+    document.querySelectorAll("#grid-productos .prod-card").forEach(card => {
+      card.style.display = card.dataset.texto.includes(q) ? "flex" : "none";
+    });
+  });
+
+  renderCarrito();
+</script>
+{% endblock %}
