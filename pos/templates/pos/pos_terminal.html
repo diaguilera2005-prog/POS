@@ -52,8 +52,13 @@
       <div class="product-grid" id="grid-productos">
         {% for p in productos %}
           <div class="prod-card"
-               data-texto="{{ p.sku|lower }} {{ p.nombre|lower }}"
-               onclick="agregarItem({{ p.id }}, '{{ p.nombre|escapejs }}', {{ p.precio_venta }}, {{ p.stock }})">
+               role="button"
+               tabindex="0"
+               data-id="{{ p.id }}"
+               data-nombre="{{ p.nombre }}"
+               data-precio="{{ p.precio_venta|stringformat:'f' }}"
+               data-stock="{{ p.stock }}"
+               data-texto="{{ p.sku|lower }} {{ p.nombre|lower }}">
             <div>
               <div class="d-flex justify-content-between align-items-center mb-2">
                 <span class="badge text-bg-light border text-dark">{{ p.sku }}</span>
@@ -106,11 +111,37 @@
 </div>
 
 <script>
+(() => {
   const carrito = new Map();
+  const grid = document.getElementById("grid-productos");
+  const cont = document.getElementById("carrito");
+  const totalTxt = document.getElementById("total-txt");
+  const itemsJson = document.getElementById("items-json");
+  const buscador = document.getElementById("buscador");
+
+  function parsePrecio(raw) {
+    const limpio = String(raw ?? "0").replace(",", ".").trim();
+    const num = Number(limpio);
+    return Number.isFinite(num) ? num : 0;
+  }
+
+  function escapeHtml(texto) {
+    return String(texto)
+      .replaceAll("&", "&amp;")
+      .replaceAll("<", "&lt;")
+      .replaceAll(">", "&gt;")
+      .replaceAll('"', "&quot;");
+  }
 
   function agregarItem(id, nombre, precio, stockMax) {
-    const actual = carrito.get(id) || { producto_id: id, nombre, precio: Number(precio), stockMax, cantidad: 0 };
-    if (actual.cantidad >= stockMax) return;
+    const actual = carrito.get(id) || {
+      producto_id: id,
+      nombre,
+      precio: parsePrecio(precio),
+      stockMax: Number(stockMax) || 0,
+      cantidad: 0
+    };
+    if (actual.stockMax > 0 && actual.cantidad >= actual.stockMax) return;
     actual.cantidad += 1;
     carrito.set(id, actual);
     renderCarrito();
@@ -129,7 +160,6 @@
   }
 
   function renderCarrito() {
-    const cont = document.getElementById("carrito");
     let total = 0;
     const payload = [];
 
@@ -143,30 +173,56 @@
         return `
           <div class="border rounded-3 p-2 mb-2 d-flex justify-content-between align-items-center">
             <div class="me-2">
-              <div class="fw-semibold small">${it.nombre}</div>
+              <div class="fw-semibold small">${escapeHtml(it.nombre)}</div>
               <div class="text-muted small">$${sub.toFixed(2)}</div>
             </div>
             <div class="btn-group btn-group-sm">
-              <button type="button" class="btn btn-outline-secondary" onclick="cambiarCantidad(${it.producto_id}, -1)">-</button>
+              <button type="button" class="btn btn-outline-secondary btn-qty" data-id="${it.producto_id}" data-delta="-1">-</button>
               <span class="btn btn-light disabled fw-bold">${it.cantidad}</span>
-              <button type="button" class="btn btn-outline-secondary" onclick="cambiarCantidad(${it.producto_id}, 1)">+</button>
+              <button type="button" class="btn btn-outline-secondary btn-qty" data-id="${it.producto_id}" data-delta="1">+</button>
             </div>
           </div>
         `;
       }).join("");
     }
 
-    document.getElementById("total-txt").textContent = `$${total.toFixed(2)}`;
-    document.getElementById("items-json").value = JSON.stringify(payload);
+    totalTxt.textContent = `$${total.toFixed(2)}`;
+    itemsJson.value = JSON.stringify(payload);
   }
 
-  document.getElementById("buscador").addEventListener("input", e => {
+  grid?.addEventListener("click", (e) => {
+    const card = e.target.closest(".prod-card");
+    if (!card) return;
+    agregarItem(
+      Number(card.dataset.id),
+      card.dataset.nombre || "",
+      card.dataset.precio,
+      card.dataset.stock
+    );
+  });
+
+  grid?.addEventListener("keydown", (e) => {
+    if (e.key !== "Enter" && e.key !== " ") return;
+    const card = e.target.closest(".prod-card");
+    if (!card) return;
+    e.preventDefault();
+    card.click();
+  });
+
+  cont?.addEventListener("click", (e) => {
+    const btn = e.target.closest(".btn-qty");
+    if (!btn) return;
+    cambiarCantidad(Number(btn.dataset.id), Number(btn.dataset.delta));
+  });
+
+  buscador?.addEventListener("input", (e) => {
     const q = e.target.value.toLowerCase().trim();
     document.querySelectorAll("#grid-productos .prod-card").forEach(card => {
-      card.style.display = card.dataset.texto.includes(q) ? "flex" : "none";
+      card.style.display = (card.dataset.texto || "").includes(q) ? "flex" : "none";
     });
   });
 
   renderCarrito();
+})();
 </script>
 {% endblock %}
