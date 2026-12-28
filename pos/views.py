@@ -148,6 +148,17 @@ def registrar_cajero(request):
 
 @login_required
 def selector_caja(request):
+    if request.method == "POST" and request.POST.get("accion") == "crear_cajas_base":
+        for codigo, nombre in [
+            ("CAJA-1", "Caja Principal"),
+            ("CAJA-2", "Caja Secundaria"),
+        ]:
+            Caja.objects.get_or_create(
+                codigo=codigo, defaults={"nombre": nombre, "activa": True}
+            )
+        messages.success(request, "Cajas CAJA-1 y CAJA-2 creadas.")
+        return redirect("selector_caja")
+
     cajas = Caja.objects.filter(activa=True).order_by("codigo")
     sesiones_abiertas = {
         s.caja_id: s

@@ -34,7 +34,12 @@
   {% empty %}
     <div class="col-md-6">
       <div class="card card-soft p-4 text-center">
-        No hay cajas creadas. Crea <strong>CAJA-1</strong> y <strong>CAJA-2</strong> en <a href="/admin/">Admin</a>.
+        <p class="mb-3">No hay cajas creadas. Crea <strong>CAJA-1</strong> y <strong>CAJA-2</strong> para operar.</p>
+        <form method="post" class="d-inline">
+          {% csrf_token %}
+          <input type="hidden" name="accion" value="crear_cajas_base">
+          <button type="submit" class="btn btn-dark fw-semibold">Crear CAJA-1 y CAJA-2</button>
+        </form>
       </div>
     </div>
   {% endfor %}
