@@ -43,11 +43,14 @@
     <p class="text-muted small mb-4">Ingresa con tu cuenta de cajero o administrador</p>
 
     {% for message in messages %}
-      <div class="alert alert-danger py-2 small rounded-3">{{ message }}</div>
+      <div class="alert {% if message.tags == 'success' %}alert-success{% else %}alert-danger{% endif %} py-2 small rounded-3">
+        {{ message }}
+      </div>
     {% endfor %}
 
     <form method="post" class="text-start">
       {% csrf_token %}
+      <input type="hidden" name="accion" value="login">
       <div class="mb-3">
         <label class="form-label fw-semibold small">Usuario</label>
         <input type="text" name="username" class="form-control form-control-lg" placeholder="Ej: cajero1" required autofocus>
@@ -58,6 +61,55 @@
       </div>
       <button type="submit" class="btn btn-dark btn-lg w-100 fw-semibold rounded-3">Entrar al sistema</button>
     </form>
+
+    <hr class="my-4">
+    <button
+      type="button"
+      class="btn btn-outline-secondary w-100 fw-semibold rounded-3"
+      data-bs-toggle="modal"
+      data-bs-target="#modalRegistrarCajero"
+    >
+      Registrar cajero
+    </button>
   </div>
+
+  <!-- Modal para registrar cajero con clave de administrador -->
+  <div class="modal fade" id="modalRegistrarCajero" tabindex="-1" aria-labelledby="modalRegistrarCajeroLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+      <div class="modal-content rounded-4 border-0 shadow">
+        <div class="modal-header border-0 pb-0">
+          <h2 class="modal-title h5 fw-bold" id="modalRegistrarCajeroLabel">Registrar cuenta de cajero</h2>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+        </div>
+        <form method="post">
+          {% csrf_token %}
+          <input type="hidden" name="accion" value="registrar_cajero">
+          <div class="modal-body text-start">
+            <p class="text-muted small mb-3">
+              Solo el administrador puede autorizar la creación de un cajero.
+            </p>
+            <div class="mb-3">
+              <label class="form-label fw-semibold small">Usuario del cajero</label>
+              <input type="text" name="nuevo_username" class="form-control" placeholder="Ej: cajero2" required>
+            </div>
+            <div class="mb-3">
+              <label class="form-label fw-semibold small">Contraseña del cajero</label>
+              <input type="password" name="nueva_password" class="form-control" placeholder="Mínimo 6 caracteres" required>
+            </div>
+            <div class="mb-2">
+              <label class="form-label fw-semibold small">Clave de autorización del administrador</label>
+              <input type="password" name="clave_admin" class="form-control" placeholder="Clave maestra de admin" required>
+            </div>
+          </div>
+          <div class="modal-footer border-0 pt-0">
+            <button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancelar</button>
+            <button type="submit" class="btn btn-dark fw-semibold">Crear cajero</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
 </body>
 </html>

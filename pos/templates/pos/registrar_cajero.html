@@ -1,0 +1,74 @@
+{% extends "pos/base.html" %}
+{% block title %}Registrar Cajero · POS Local{% endblock %}
+{% block content %}
+<div class="text-center mb-4">
+  <span class="badge text-bg-dark px-3 py-2 rounded-pill mb-2">Solo Administrador</span>
+  <h1 class="h3 fw-bold mb-1">Registrar Cajero</h1>
+  <p class="text-muted small mb-0">Crea cuentas para cajas sin acceso al panel administrativo ni a reportes sensibles.</p>
+</div>
+
+<div class="row g-4 justify-content-center align-items-start">
+  <div class="col-lg-5">
+    <div class="panel p-4">
+      <h2 class="h5 fw-bold text-center mb-3">Nueva cuenta de cajero</h2>
+      <form method="post">
+        {% csrf_token %}
+        <div class="mb-3">
+          <label class="form-label small fw-semibold">Usuario del cajero</label>
+          <input type="text" name="username" class="form-control text-center" placeholder="Ej: cajero2" required>
+        </div>
+        <div class="mb-3">
+          <label class="form-label small fw-semibold">Contraseña del cajero</label>
+          <input type="password" name="password" class="form-control text-center" placeholder="Mínimo 6 caracteres" required>
+        </div>
+        <div class="mb-4">
+          <label class="form-label small fw-semibold">Clave del administrador (autorización)</label>
+          <input type="password" name="clave_admin" class="form-control text-center" placeholder="Tu contraseña de admin" required>
+        </div>
+        <button type="submit" class="btn btn-dark w-100 py-2 fw-semibold rounded-3">
+          Registrar cajero
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <div class="col-lg-7">
+    <div class="panel p-4">
+      <h2 class="h5 fw-bold text-center mb-3">Cajeros registrados</h2>
+      <div class="table-responsive">
+        <table class="table align-middle text-center mb-0">
+          <thead class="table-light">
+            <tr><th>Usuario</th><th>Estado</th><th>Acción</th></tr>
+          </thead>
+          <tbody>
+            {% for c in cajeros %}
+              <tr>
+                <td class="fw-semibold">{{ c.username }}</td>
+                <td>
+                  {% if c.is_active %}
+                    <span class="badge text-bg-success">Activo</span>
+                  {% else %}
+                    <span class="badge text-bg-secondary">Inactivo</span>
+                  {% endif %}
+                </td>
+                <td>
+                  <form method="post" class="d-inline">
+                    {% csrf_token %}
+                    <input type="hidden" name="accion" value="toggle">
+                    <input type="hidden" name="user_id" value="{{ c.id }}">
+                    <button class="btn btn-sm btn-outline-dark" type="submit">
+                      {% if c.is_active %}Desactivar{% else %}Activar{% endif %}
+                    </button>
+                  </form>
+                </td>
+              </tr>
+            {% empty %}
+              <tr><td colspan="3" class="text-muted py-4">Aún no hay cajeros registrados.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

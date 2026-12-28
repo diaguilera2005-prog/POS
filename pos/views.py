@@ -1,13 +1,21 @@
 # pos/views.py
+import hmac
 import json
+import os
 from django.contrib import messages
-from django.contrib.auth.decorators import login_required
+from django.contrib.auth import authenticate, get_user_model, login, logout
+from django.contrib.auth.decorators import login_required, user_passes_test
 from django.db.models import F, Sum
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from .models import Caja, DetalleVenta, Producto, SesionCaja, Venta
 from .services import StockInsuficienteError, emitir_boleta
-from django.contrib.auth import authenticate, login, logout
+
+User = get_user_model()
+
+
+def es_admin(user):
+    return user.is_authenticated and user.is_staff
 
 
 def login_view(request):
@@ -15,6 +23,58 @@ def login_view(request):
         return redirect("selector_caja")
 
     if request.method == "POST":
+        accion = request.POST.get("accion", "login")
+
+        if accion == "registrar_cajero":
+            username = request.POST.get("nuevo_username", "").strip()
+            password = request.POST.get("nueva_password", "")
+            clave_admin = request.POST.get("clave_admin", "")
+
+            clave_maestra = os.environ.get("ADMIN_REGISTRO_KEY", "")
+            autorizado_por_clave = bool(clave_maestra) and hmac.compare_digest(
+                clave_admin, clave_maestra
+            )
+
+            admin_user = None
+            if not autorizado_por_clave:
+                candidatos = (
+                    User.objects.filter(is_active=True, is_staff=True)
+                    | User.objects.filter(is_active=True, is_superuser=True)
+                )
+                for admin in candidatos.distinct():
+                    if admin.check_password(clave_admin):
+                        admin_user = admin
+                        break
+
+            if not autorizado_por_clave and admin_user is None:
+                messages.error(
+                    request, "Clave de administrador incorrecta. No se creó el cajero."
+                )
+                return redirect("login")
+
+            if not username or len(password) < 6:
+                messages.error(
+                    request,
+                    "Ingresa un usuario válido y una contraseña de al menos 6 caracteres.",
+                )
+                return redirect("login")
+
+            if User.objects.filter(username__iexact=username).exists():
+                messages.error(request, "Ese nombre de usuario ya existe.")
+                return redirect("login")
+
+            User.objects.create_user(
+                username=username,
+                password=password,
+                is_staff=False,
+                is_superuser=False,
+                is_active=True,
+            )
+            messages.success(
+                request, f"Cajero '{username}' creado. Ya puede iniciar sesión."
+            )
+            return redirect("login")
+
         username = request.POST.get("username", "").strip()
         password = request.POST.get("password", "")
         user = authenticate(request, username=username, password=password)
@@ -33,10 +93,65 @@ def logout_view(request):
 
 
 @login_required
+@user_passes_test(es_admin, login_url="selector_caja")
+def registrar_cajero(request):
+    if request.method == "POST":
+        accion = request.POST.get("accion", "crear")
+
+        if accion == "toggle":
+            cajero = get_object_or_404(
+                User,
+                id=request.POST.get("user_id"),
+                is_superuser=False,
+                is_staff=False,
+            )
+            cajero.is_active = not cajero.is_active
+            cajero.save(update_fields=["is_active"])
+            estado = "activada" if cajero.is_active else "desactivada"
+            messages.info(request, f"Cuenta de {cajero.username} {estado}.")
+            return redirect("registrar_cajero")
+
+        username = request.POST.get("username", "").strip()
+        password = request.POST.get("password", "")
+        clave_admin = request.POST.get("clave_admin", "")
+
+        if not request.user.check_password(clave_admin):
+            messages.error(
+                request, "Clave de administrador incorrecta. No se creó el cajero."
+            )
+            return redirect("registrar_cajero")
+
+        if not username or len(password) < 6:
+            messages.error(
+                request,
+                "Ingresa un usuario válido y una contraseña de al menos 6 caracteres.",
+            )
+            return redirect("registrar_cajero")
+
+        if User.objects.filter(username__iexact=username).exists():
+            messages.error(request, "Ese nombre de usuario ya existe.")
+            return redirect("registrar_cajero")
+
+        User.objects.create_user(
+            username=username,
+            password=password,
+            is_staff=False,
+            is_superuser=False,
+            is_active=True,
+        )
+        messages.success(request, f"Cajero '{username}' registrado correctamente.")
+        return redirect("registrar_cajero")
+
+    cajeros = User.objects.filter(is_superuser=False, is_staff=False).order_by("username")
+    return render(request, "pos/registrar_cajero.html", {"cajeros": cajeros})
+
+
+@login_required
 def selector_caja(request):
     cajas = Caja.objects.filter(activa=True).order_by("codigo")
     sesiones_abiertas = {
-        s.caja_id: s for s in SesionCaja.objects.filter(esta_abierta=True).select_related("cajero")
+        s.caja_id: s
+        for s in SesionCaja.objects.filter(esta_abierta=True).select_related("cajero")
     }
     filas = [{"caja": c, "sesion": sesiones_abiertas.get(c.id)} for c in cajas]
     return render(request, "pos/selector_caja.html", {"filas": filas})
@@ -108,7 +223,9 @@ def pos_terminal(request, caja_id):
 @login_required
 def boleta_print(request, venta_id):
     venta = get_object_or_404(
-        Venta.objects.select_related("caja", "sesion_caja__cajero").prefetch_related("detalles__producto"),
+        Venta.objects.select_related("caja", "sesion_caja__cajero").prefetch_related(
+            "detalles__producto"
+        ),
         id=venta_id,
     )
     return render(request, "pos/boleta_print.html", {"venta": venta})
@@ -137,14 +254,20 @@ def inventario(request):
 
     productos = Producto.objects.all()
     bajo_stock = productos.filter(activo=True, stock__lte=F("stock_minimo")).count()
-    return render(request, "pos/inventario.html", {"productos": productos, "bajo_stock": bajo_stock})
+    return render(
+        request,
+        "pos/inventario.html",
+        {"productos": productos, "bajo_stock": bajo_stock},
+    )
 
 
 @login_required
 def reportes(request):
     ventas_por_caja = (
         Venta.objects.values("caja__codigo", "caja__nombre")
-        .annotate(total_ventas=Sum("total"), cantidad_boletas=Sum("detalles__cantidad"))
+        .annotate(
+            total_ventas=Sum("total"), cantidad_boletas=Sum("detalles__cantidad")
+        )
         .order_by("caja__codigo")
     )
     vendidos_producto = (
