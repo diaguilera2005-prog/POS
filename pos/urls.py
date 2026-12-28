@@ -11,4 +11,6 @@ urlpatterns = [
     path("boleta/<int:venta_id>/", views.boleta_print, name="boleta_print"),
     path("inventario/", views.inventario, name="inventario"),
     path("reportes/", views.reportes, name="reportes"),
+    path("cajeros/", views.registrar_cajero, name="registrar_cajero"),
+
 ]
